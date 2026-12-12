@@ -3,8 +3,6 @@ name: Build Sparklix APK
 on:
   push:
     branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -27,13 +25,33 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Sparklix Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
-
-      - name: Prepare APK for Upload
+      - name: Auto-Unzip & Build Sparklix Debug APK
         run: |
-          mkdir -p release_apk
-          cp app/build/outputs/apk/debug/app-debug.apk release_apk/Sparklix-v1.0.apk
+          set -e
+          SETTINGS_FILE=$(find . -maxdepth 4 -name "settings.gradle.kts" -print -quit)
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" -print -quit)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Found ZIP: $ZIP_FILE — extracting..."
+              unzip -o "$ZIP_FILE" -x ".github/*" -d .
+              SETTINGS_FILE=$(find . -maxdepth 4 -name "settings.gradle.kts" -print -quit)
+            fi
+          fi
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: settings.gradle.kts or Sparklix_Android_App.zip not found in repo!"
+            ls -la
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "Building Sparklix from directory: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
+          gradle assembleDebug --no-daemon --stacktrace
+
+          mkdir -p "$GITHUB_WORKSPACE/release_apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/release_apk/Sparklix-v1.0.apk"
 
       - name: Upload Sparklix APK Artifact
         uses: actions/upload-artifact@v4
